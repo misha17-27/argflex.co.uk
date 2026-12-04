@@ -111,10 +111,17 @@ $cases = [
                    ['name' => '20m', 'slug' => '20m']]]], [
                    $option(['Length' => '0.5m']), $option(['Length' => '1M'])])),
      'want' => [['0-5m', '1m']]],
-    ['name' => 'the order of the terms is kept and the list is renumbered',
-     'got'  => $kept($record([$length(['50m', '20m', '1m'])], [
-                   $option(['Length' => '1m']), $option(['Length' => '50m'])])),
-     'want' => [['50m', '1m']]],
+    /* Sizes are put in size order (the DIN hose offered 10, 12, 4, 5 mm),
+       comparing the number as a number: 1.25m before 1.5m. */
+    ['name' => 'sizes are in size order and the list is renumbered',
+     'got'  => $kept($record([$length(['50m', '20m', '1.5m', '1.25m', '1m'])], [
+                   $option(['Length' => '1m']), $option(['Length' => '50m']),
+                   $option(['Length' => '1.5m']), $option(['Length' => '1.25m'])])),
+     'want' => [['1m', '1.25m', '1.5m', '50m']]],
+    ['name' => 'terms that are words keep the order they were given',
+     'got'  => $kept($record([$length(['Long', 'Coil', 'Short'])], [
+                   $option(['Length' => 'long']), $option(['Length' => 'short'])])),
+     'want' => [['Long', 'Short']]],
 ];
 
 echo json_encode(['products' => $out, 'listings' => $listings, 'axis_names' => $axisNames, 'cases' => $cases], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);

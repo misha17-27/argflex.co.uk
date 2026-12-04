@@ -116,6 +116,28 @@ require ROOT_DIR . '/inc/header.php';
   </div>
 </section>
 
+<?php /* The articles about these hoses rank on page one and the category
+         page does not; linked both ways, see category_guides(). */ ?>
+<?php $catGuides = category_guides($category, 3); ?>
+<?php if ($catGuides): ?>
+<section id="category-guides" style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head">
+      <div>
+        <span class="eyebrow">From the blog</span>
+        <h2 style="margin-top:12px">Guides for this range</h2>
+      </div>
+      <a class="link-more" href="/blog/">All articles
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </div>
+    <div class="posts">
+      <?php foreach ($catGuides as $post) { include ROOT_DIR . '/partials/post-card.php'; } ?>
+    </div>
+  </div>
+</section>
+<?php endif; ?>
+
 <section style="padding-top:0">
   <div class="wrap">
     <div class="cta">

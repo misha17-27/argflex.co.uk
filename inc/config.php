@@ -464,6 +464,28 @@ function all_products(bool $includeDrafts = false): array
  */
 function product_sold_terms(array $p): array
 {
+    /* Sizes in size order. WooCommerce kept the order terms were created
+       in, so the DIN hose offered 10, 12, 4, 5, 6, 8 mm; the picker, the
+       specification and the size pages all read from here. Only where every
+       term is a number — a list of words keeps the order it was given. */
+    foreach ((array) ($p['attrs'] ?? []) as $i => $attr) {
+        $terms = (array) ($attr['terms'] ?? []);
+        if (count($terms) < 2) continue;
+        if (array_filter($terms, fn($t) => !preg_match('~^\s*\d~', (string) ($t['name'] ?? '')))) continue;
+        // by the leading number as a number (1.25 before 1.5, 1/2 before
+        // 3/4 before 1 1/4), then by name
+        $lead = function (array $t): float {
+            $n = (string) $t['name'];
+            if (preg_match('~^\s*(?:(\d+)[\s-]+)?(\d+)\s*/\s*(\d+)~', $n, $f) && (int) $f[3] > 0) {
+                return (float) ($f[1] ?: 0) + (int) $f[2] / (int) $f[3];
+            }
+            return (float) str_replace(',', '.', (string) preg_replace('~^\s*([\d.,]+).*$~s', '$1', $n));
+        };
+        usort($terms, fn($a, $b) => [$lead($a), strnatcasecmp((string) $a['name'], (string) $b['name'])]
+                                <=> [$lead($b), 0]);
+        $p['attrs'][$i]['terms'] = $terms;
+    }
+
     $options = (array) ($p['variants'] ?? []);
     if (!$options || empty($p['attrs'])) return $p;
 
@@ -812,6 +834,71 @@ function child_categories(string $slug): array
     $kids = array_values(array_filter(all_categories(), fn($c) => $c['parent'] === $slug));
     usort($kids, fn($a, $b) => ((int) ($a['sort'] ?? 0)) <=> ((int) ($b['sort'] ?? 0)));
     return $kids;
+}
+
+/**
+ * A short, searchable name for a sub-category, for links where the full
+ * category name would not explain itself ("Water", "Gas", "Oil Products"
+ * twice). Unknown slugs fall back to the category's own name, so a category
+ * added in the admin still gets a link.
+ */
+function category_short_label(array $cat): string
+{
+    static $labels = [
+        'oil-products'             => 'Fuel & oil hose',
+        'gas'                      => 'Gas & welding hose',
+        'cooling-system'           => 'Coolant & heater hose',
+        'abrasive-materials'       => 'Sandblast hose',
+        'water'                    => 'Garden & water hose',
+        'flat-water'               => 'PVC water hose & clear tube',
+        'oil-products-pvcpu-hoses' => 'Clear PVC fuel tube',
+        'ventilation'              => 'Flexible ducting',
+    ];
+    return $labels[(string) ($cat['slug'] ?? '')] ?? (string) ($cat['name'] ?? '');
+}
+
+/**
+ * Sub-categories worth a site-wide link: those with something to sell.
+ * Chemicals is left out: the shop does not sell chemical hose, and a link
+ * from every page tells Google that it does.
+ */
+function footer_subcategories(): array
+{
+    $out = [];
+    foreach (top_categories() as $top) {
+        foreach (child_categories((string) $top['slug']) as $kid) {
+            if ($kid['slug'] === 'chemicals') continue;
+            if (!products_in_category((string) $kid['slug'])) continue;
+            $out[] = $kid;
+        }
+    }
+    return $out;
+}
+
+/**
+ * The range an article's "More ... in the shop" link points at, for the hose
+ * it shows first. Not primary_category(): the PVC fuel tube's is the PVC
+ * water hose range, and the silicone hose's is chemicals. A fuel range wins
+ * when the article is about fuel and the hose is in one; otherwise any linked sub-category; never one the
+ * footer leaves out. Null means no link.
+ */
+function post_more_category(array $p, array $post = []): ?array
+{
+    $linked = array_column(footer_subcategories(), null, 'slug');
+    $cats   = (array) ($p['cats'] ?? []);
+    // the fuel range only for an article about fuel: the PU air hose is
+    // filed under the fuel tubes too
+    if (preg_match('~\b(fuel|oil|petrol|diesel)\b~i', (string) ($post['title'] ?? ''))) {
+        foreach (['oil-products', 'oil-products-pvcpu-hoses'] as $fuel) {
+            if (in_array($fuel, $cats, true) && isset($linked[$fuel])) return $linked[$fuel];
+        }
+    }
+    $primary = primary_category($p);
+    if ($primary && isset($linked[$primary['slug']])) return $linked[$primary['slug']];
+    foreach ($cats as $slug) {
+        if (isset($linked[$slug])) return $linked[$slug];
+    }
+    return null;
 }
 
 /** Top level categories, in catalogue order. */
@@ -1254,7 +1341,25 @@ function product_description_html(array $p): string
     /* The tag ends at the first > that is not inside a quoted value. Ending it
        at the first > of any kind cut title="6mm -> 8mm" in two, the alt after
        it was never read, and a second one went in front of it. */
-    $out = preg_replace_callback('~<img\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>~i', function (array $m) use ($name): string {
+    /* Description pictures sit below the picker and the gallery, never in
+       the first screen, and were fetched with the page: a 57 KB spec table
+       competing with the product photo for the first paint. Lazy unless the
+       owner chose otherwise; decoded off the main thread. */
+    $defer = function (string $tag): string {
+        if (!preg_match('~\sloading\s*=~i', $tag))  $tag = '<img loading="lazy"' . substr($tag, 4);
+        if (!preg_match('~\sdecoding\s*=~i', $tag)) $tag = '<img decoding="async"' . substr($tag, 4);
+        return $tag;
+    };
+
+    $out = preg_replace_callback('~<img\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>~i',
+        fn(array $m) => $defer(product_description_img_alt($m, $name)), $html);
+    return $out === null ? $html : $out;
+}
+
+/** The alt half of product_description_html(), one tag at a time. */
+function product_description_img_alt(array $m, string $name): string
+{
+    {
         $tag = $m[0];
 
         // name, then optionally = and a value: "…", '…' or bare up to a space.
@@ -1288,9 +1393,7 @@ function product_description_html(array $p): string
         // an empty alt is filled where it stands; a tag with none gains one
         if ($empty !== null) return substr_replace($tag, 'alt="' . $alt . '"', $empty[0], $empty[1]);
         return '<img alt="' . $alt . '"' . substr($tag, 4);
-    }, $html);
-
-    return $out === null ? $html : $out;
+    }
 }
 
 /** The most specific category a product belongs to, for breadcrumbs. */
@@ -1615,6 +1718,8 @@ $GLOBALS['page'] = [
     'crumbs'      => [],
     'body_class'  => '',
     'preload'     => null,
+    'preload_srcset' => null,     // with preload_sizes, when the image has a srcset
+    'preload_sizes'  => null,
     /* 29 pages emitted no robots meta at all, because data/seo.php only covers
        the addresses WordPress used to serve and everything built since — the
        23 size archives, /delivery/, /terms/ and four products — fell through

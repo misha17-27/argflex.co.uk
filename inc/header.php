@@ -33,7 +33,7 @@
 <meta name="twitter:image" content="<?= e(page_og_image()) ?>">
 
 <?php if (page('preload')): ?>
-<link rel="preload" as="image" href="<?= e(page('preload')) ?>" fetchpriority="high">
+<link rel="preload" as="image" href="<?= e(page('preload')) ?>"<?php if (page('preload_srcset')): ?> imagesrcset="<?= e(page('preload_srcset')) ?>" imagesizes="<?= e((string) page('preload_sizes')) ?>"<?php endif; ?> fetchpriority="high">
 <?php endif; ?>
 <link rel="stylesheet" href="<?= e(asset('assets/css/site.css')) ?>">
 <link rel="icon" href="/assets/img/favicon/fav-32x32.png" sizes="32x32">

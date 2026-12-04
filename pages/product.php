@@ -35,6 +35,25 @@ $schema = [
 ];
 if ($img) $schema['image'] = SITE_URL . '/' . $img;
 
+/* What it is made of and, for a listing that is one bore, its size — both
+   already on the page in the specification, and both what a buyer filters
+   by. A listing sold in several bores claims none: one size would be wrong
+   for the rest. */
+foreach ($specs as $spec) {
+    if (preg_match('~^(tube|tube and cover|inner tube|material|lining)$~i', trim((string) $spec['label']))) {
+        $schema['material'] = rtrim(snippet((string) $spec['value'], 100), '. ');   // whole words
+        break;
+    }
+}
+foreach ((array) ($p['attrs'] ?? []) as $attr) {
+    if (!preg_match('~\b(bore|inner diameter|diameter|size|id)\b~i', (string) ($attr['name'] ?? ''))) continue;
+    $boreTerms = (array) ($attr['terms'] ?? []);
+    if (count($boreTerms) === 1 && preg_match('~\d~', (string) ($boreTerms[0]['name'] ?? ''))) {
+        $schema['size'] = (string) $boreTerms[0]['name'];
+    }
+    break;
+}
+
 /* Something to identify the item by. Not one product in the catalogue carries
    a SKU, so every Product block was offered to Google with nothing to
    recognise it by from one crawl to the next — see product_sku(), which falls

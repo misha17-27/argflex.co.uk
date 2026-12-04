@@ -1,7 +1,16 @@
 <?php
 declare(strict_types=1);
 
+/* A phone was sent the 1500-wide hero, 179 KB, as the first thing it paints;
+   the 800-wide one is 56 KB. The preload must name the same candidates as
+   the <img>, or the browser fetches one file for each. */
+$heroSrcset = img_src('assets/img/site/hero-1-800.webp') . ' 800w, '
+            . img_src('assets/img/site/hero-1.webp') . ' 1500w';
+$heroSizes  = '100vw';
+
 set_page([
+    'preload_srcset' => $heroSrcset,
+    'preload_sizes'  => $heroSizes,
     'title'       => 'Arg Flex Ltd — Industrial Hoses, Fittings & Fluid Transfer Solutions',
     'description' => 'Arg Flex Ltd supplies rubber hoses, PVC/PU hoses and hose clamps for fuel, oil, gas, water, chemical and abrasive transfer. UK stock, cut to length, trade pricing.',
     'body_class'  => 'is-home',
@@ -31,7 +40,7 @@ require ROOT_DIR . '/inc/header.php';
            that is 1500x1029 — it is absolutely positioned and object-fit:cover,
            so nothing shifted, but a wrong ratio in the markup is a trap for
            whoever changes the CSS next. */ ?>
-  <img class="hero-bg" src="<?= e(img_src('assets/img/site/hero-1.webp')) ?>" alt="" width="1500" height="1029" fetchpriority="high" decoding="async">
+  <img class="hero-bg" src="<?= e(img_src('assets/img/site/hero-1.webp')) ?>" srcset="<?= e($heroSrcset) ?>" sizes="<?= e($heroSizes) ?>" alt="" width="1500" height="1029" fetchpriority="high" decoding="async">
   <div class="wrap">
     <div class="hero-in">
       <span class="eyebrow"><?= page_text('/', 'hero_eyebrow', 'Fluid transfer & industrial applications') ?></span>

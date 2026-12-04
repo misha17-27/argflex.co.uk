@@ -2015,6 +2015,24 @@ function save_post_from_post(array $item, array $posts, bool $isNew): array
         'image'   => $image !== '' ? $image : null,
     ]);
 
+    /* The day the words last changed, for dateModified and the sitemap.
+       Only a change to what a reader reads counts: re-saving an untouched
+       post is not an update, and claiming one to Google is how a date
+       stops being trusted. */
+    /* Compared as WORDS, not bytes: the editor hands back the HTML as the
+       browser re-serialises it (<hr /> as <hr>, &#8217; as ’, CRLF), so an
+       untouched post differs byte for byte the first time it is saved. */
+    $words = fn($s) => trim((string) preg_replace('~[\s\x{00A0}]+~u', ' ',
+        html_entity_decode(strip_tags(str_replace('<', ' <', (string) $s)), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+    if (!$isNew) {
+        foreach (['title', 'excerpt', 'content'] as $field) {
+            if ($words($item[$field] ?? '') !== $words($updated[$field])) {
+                $updated['modified'] = date('Y-m-d');
+                break;
+            }
+        }
+    }
+
     if ($errors) return [$updated, $errors];
 
     $found = false;
@@ -2029,6 +2047,67 @@ function save_post_from_post(array $item, array $posts, bool $isNew): array
 }
 
 /** Validate and store an uploaded image. Returns [ok, message]. */
+/**
+ * A photo straight off a camera or a supplier's sheet is 3000-4000 px wide
+ * and never shown wider than about 760; the visitor downloaded all of it.
+ * Anything wider than UPLOAD_MAX_PX is resized in place, same name and same
+ * format, so nothing that points at it changes. Without GD, or if anything
+ * fails, the original stays exactly as uploaded.
+ */
+const UPLOAD_MAX_PX = 1600;
+
+function upload_downscale(string $path, int $w, int $h, int $type): void
+{
+    if ($w <= UPLOAD_MAX_PX || $h <= 0 || !function_exists('imagecreatetruecolor')) return;
+    $open = [IMAGETYPE_JPEG => 'imagecreatefromjpeg', IMAGETYPE_PNG => 'imagecreatefrompng',
+             IMAGETYPE_WEBP => 'imagecreatefromwebp'][$type] ?? null;   // a GIF may be animated: left alone
+    if (!$open || !function_exists($open)) return;
+
+    /* Decoding needs about 5 bytes a pixel for the source, as much again
+       if it has to be turned upright, plus the copy.
+       Running out of memory is a fatal error nothing can catch, and would
+       kill the save that uploaded the picture — so a picture too big for
+       the limit is left as it came. */
+    $limit = (string) ini_get('memory_limit');
+    $bytes = (int) $limit * (['g' => 1 << 30, 'm' => 1 << 20, 'k' => 1 << 10][strtolower(substr($limit, -1))] ?? 1);
+    $need  = (int) ($w * $h * 10 +UPLOAD_MAX_PX * UPLOAD_MAX_PX * 5) + memory_get_usage();
+    if ($bytes > 0 && $need * 1.3 > $bytes) return;
+
+    /* A phone stores a portrait photo on its side with an EXIF note saying
+       so; browsers honour it, GD does not, and the copy keeps no EXIF. Turn
+       it upright first; a mirrored one (2, 4, 5, 7) is left as it came. */
+    $turn = 0;
+    if ($type === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
+        $orient = (int) (@exif_read_data($path)['Orientation'] ?? 1);
+        if (in_array($orient, [2, 4, 5, 7], true)) return;
+        $turn = [3 => 180, 6 => -90, 8 => 90][$orient] ?? 0;
+    } elseif ($type === IMAGETYPE_JPEG) {
+        return;                                 // cannot tell which way up it is
+    }
+
+    $src = @$open($path);
+    if (!$src) return;
+    if ($turn) {
+        $rot = imagerotate($src, $turn, 0);
+        if (!$rot) return;
+        $src = $rot;
+        [$w, $h] = [imagesx($src), imagesy($src)];
+    }
+    $nw  = min(UPLOAD_MAX_PX, $w);              // upright, it may already fit
+    $nh  = max(1, (int) round($h * $nw / $w));
+    $dst = imagecreatetruecolor($nw, $nh);
+    if ($type !== IMAGETYPE_JPEG) { imagealphablending($dst, false); imagesavealpha($dst, true); }
+    imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+
+    $tmp = $path . '.tmp';
+    $ok  = match ($type) {
+        IMAGETYPE_JPEG => @imagejpeg($dst, $tmp, 82),
+        IMAGETYPE_PNG  => @imagepng($dst, $tmp, 9),
+        IMAGETYPE_WEBP => function_exists('imagewebp') && @imagewebp($dst, $tmp, 80),
+    };
+    if ($ok && @filesize($tmp) > 0) @rename($tmp, $path); else @unlink($tmp);
+}
+
 function handle_upload(?array $file, string $folder): array
 {
     if (!$file || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
@@ -2062,6 +2141,7 @@ function handle_upload(?array $file, string $folder): array
         return [false, 'Could not save the file — check assets/img/' . $folder . ' is writable.'];
     }
     @chmod($dest, 0644);
+    upload_downscale($dest, (int) $info[0], (int) $info[1], (int) $info[2]);
     // Third element: where it landed, for the caller that needs to use the
     // picture rather than just tell somebody it arrived.
     return [true, 'Uploaded as assets/img/' . $folder . '/' . $name,

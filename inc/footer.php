@@ -37,8 +37,11 @@
           <?php foreach (top_categories() as $ftCat): ?>
             <li><a href="<?= e(category_url($ftCat)) ?>"><?= e($ftCat['name']) ?></a></li>
           <?php endforeach; ?>
-          <li><a href="/product-category/rubber-hoses/oil-products/">Fuel &amp; oil</a></li>
-          <li><a href="/product-category/rubber-hoses/gas/">Gas &amp; welding</a></li>
+          <?php /* Every sub-category, not two picked by hand: six of them had
+                   no link from anywhere but their parent's page. */ ?>
+          <?php foreach (footer_subcategories() as $ftCat): ?>
+            <li><a href="<?= e(category_url($ftCat)) ?>"><?= e(category_short_label($ftCat)) ?></a></li>
+          <?php endforeach; ?>
           <li><a href="/shop/">All products</a></li>
         </ul>
       </div>

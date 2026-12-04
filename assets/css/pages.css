@@ -895,3 +895,13 @@ li.refused::after,tr.refused td:nth-child(2)::after{content:"Out of stock";displ
 .consent-acts{display:flex;gap:9px;flex-wrap:wrap}
 .consent-acts .btn{flex:1;min-width:120px;justify-content:center;height:40px;font-size:14px}
 @media(max-width:520px){.consent{left:12px;right:12px;bottom:12px;width:auto}}
+
+/* A product breadcrumb wrapped to three lines on a phone and pushed the photo
+   and the price below the first screen. One line; the product's own name,
+   which is the h1 just below it anyway, gives way first. */
+@media(max-width:520px){
+  .crumbs ol{flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+  .crumbs li{flex-shrink:0}
+  .crumbs li[aria-current]{flex-shrink:1;min-width:0;display:block;overflow:hidden;text-overflow:ellipsis}
+  .crumbs li[aria-current]::before{margin-right:8px}
+}

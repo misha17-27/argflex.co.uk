@@ -611,8 +611,15 @@ for case, want, why in [
     ('unquoted_shot', f'<img alt="{TABLE}" src=Screenshot-1.png>',
      'a src without quotes is read too, and a screenshot is a table'),
 ]:
+    # Every description picture is also deferred: it is never in the first
+    # screen, and a 57 KB spec table was competing with the product photo.
+    want = want.replace('<img ', '<img decoding="async" loading="lazy" ', 1)
     if described.get(case) != want:
         problems.append(f'product_description_html [{case}]: {described.get(case)!r}, expected {want!r} ({why})')
+# ...but a loading or decoding the owner wrote is theirs.
+own = CASES['product_description_html'].get('own_loading', '')
+if own.lower().count('loading=') != 1 or 'loading=eager' not in own or own.lower().count('decoding=') != 1:
+    problems.append(f'product_description_html overrode a loading the owner set: {own!r}')
 
 # ---- 14: what a filled box adds to Organization, and a blank one does not
 said_registration = CASES['organization_registration']

@@ -32,6 +32,7 @@ set_page([
         'headline'      => $post['title'],
         'description'   => $lede,
         'datePublished' => $post['date'],
+        'dateModified'  => later_day((string) $post['date'], (string) ($post['modified'] ?? '')),
         'image'         => $post['image'] ? SITE_URL . '/' . $post['image'] : null,
         'mainEntityOfPage' => SITE_URL . post_url($post),
         'author'        => ['@type' => 'Organization', 'name' => SITE_NAME],
@@ -45,7 +46,9 @@ require ROOT_DIR . '/inc/header.php';
 
 <article class="article">
   <div class="wrap narrow">
-    <span class="eyebrow"><?= e(format_date($post['date'])) ?></span>
+    <?php $postModified = (string) ($post['modified'] ?? ''); ?>
+    <span class="eyebrow"><?= e(format_date($post['date'])) ?><?php
+      if ($postModified !== '' && strcmp($postModified, (string) $post['date']) > 0): ?> · Updated <?= e(format_date($postModified)) ?><?php endif; ?></span>
     <h1><?= e($post['title']) ?></h1>
     <p class="lede"><?= e($lede) ?></p>
   </div>
@@ -103,6 +106,14 @@ require ROOT_DIR . '/inc/header.php';
               <a href="<?= e($familySize['url']) ?>" title="<?= e($familySize['name']) ?>"><?= e($familySize['label']) ?></a><?php
               echo $sizeAt < count($familySizes) - 1 ? ', ' : ''; ?>
             <?php endforeach; ?>
+          </p>
+        <?php endif; ?>
+        <?php /* And the range the hose belongs to: no article linked a
+                 category page, and those pages rank on page five. */ ?>
+        <?php $moreCat = post_more_category($shown[0], $post); ?>
+        <?php if ($moreCat): ?>
+          <p class="article-buy-more">
+            <a href="<?= e(category_url($moreCat)) ?>"><?php $moreLabel = category_short_label($moreCat); ?>More <?= e(preg_match('~^[A-Z]{2}~', $moreLabel) ? $moreLabel : lcfirst($moreLabel)) ?> in the shop</a>
           </p>
         <?php endif; ?>
       </aside>

@@ -181,6 +181,7 @@ $out['cases'] = [
         'spec_word'     => product_description_html(['name' => 'Hose X', 'desc' => '<img src="/x/hose-spec.png" alt="">']),
         'specs_word'    => product_description_html(['name' => 'Hose X', 'desc' => '<img src="specs_table.jpg" alt="">']),
         'unquoted_shot' => product_description_html(['name' => 'Hose X', 'desc' => '<img src=Screenshot-1.png>']),
+        'own_loading'   => product_description_html(['name' => 'Hose X', 'desc' => '<img loading=eager DECODING="sync" src="a.png" alt="A">']),
     ],
 ];
 

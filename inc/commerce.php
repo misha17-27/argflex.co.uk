@@ -1775,7 +1775,8 @@ function site_content(): array
     foreach (all_posts() as $p) {
         $add(post_url($p), 'Blog posts', (string) $p['title'],
              '/admin/posts/' . rawurlencode((string) $p['slug']), '0.6', 'monthly',
-             (string) ($p['date'] ?? ''));
+             later_day(substr((string) ($p['date'] ?? ''), 0, 10),
+                       substr((string) ($p['modified'] ?? ''), 0, 10)));
     }
 
     /* One page per bore size and per length. Thirty-five of them are indexed
@@ -1994,6 +1995,32 @@ function post_products(array $post, int $limit = 3, ?array $among = null): array
         foreach ($m[1] as $s) $named[strtoupper(preg_replace('~\s+~', ' ', $s))] = true;
     }
 
+    /* A TITLE THAT MEANS R6 WITHOUT SAYING SO.
+       "Oil Resistant Hose SAE J30" names no grade, and the name match then
+       offered the R10 — out of stock, and a submersible hose besides. "Oil
+       resistant" is what the R6 listings are called, and a rubber-versus-PVC
+       comparison needs one rubber fuel hose, or every card it shows is PVC. */
+    $title    = (string) ($post['title'] ?? '');
+    $isFuel   = (bool) preg_match('~\b(fuel|oil|petrol|diesel)\b~i', $title);
+    $isRubber = (bool) preg_match('~\b(rubber|SAE|DIN)\b~i', $title);
+    $isPvc    = (bool) preg_match('~\bPVC\b~i', $title);
+    if (!$named && (preg_match('~\bSAE\s?J30\b(?!\s?R\d)~i', $title)
+                    || preg_match('~\boil[\s-]resistant\b~i', $title)
+                    || ($isFuel && $isRubber && $isPvc))) {
+        $named['SAE J30 R6'] = true;
+    }
+
+    /* What an article must never be shown beside. A fuel article offering a
+       ventilation duct or a garden hose tells the reader those carry fuel;
+       a rubber-hose article whose cards are PVC is not about them. */
+    $unfit = function (array $p) use ($isFuel, $isRubber, $isPvc): bool {
+        $cats = (array) ($p['cats'] ?? []);
+        // a fuel article shows only what the shop files as fuel hose
+        if ($isFuel && !array_intersect($cats, ['oil-products', 'oil-products-pvcpu-hoses'])) return true;
+        if ($isRubber && !$isPvc && preg_match('~^\s*PVC\b~i', (string) ($p['name'] ?? ''))) return true;
+        return false;
+    };
+
     foreach (array_keys($named) as $code) {
         if (count($out) >= $limit) break;
 
@@ -2045,6 +2072,10 @@ function post_products(array $post, int $limit = 3, ?array $among = null): array
         if (count($out) >= $limit) break;
         $p = find_product($slug);
         if (!$p || array_filter($out, fn($x) => same_family($x, $p))) continue;
+        if ($unfit($p)) continue;
+        /* A hose the shop cannot ship is shown only when nothing else is:
+           the article that NAMES it got it in the pass above. */
+        if ($out && !(product_in_stock($p) && (int) ($p['price_min'] ?? 0) > 0)) continue;
         $out[] = $p;
     }
 
@@ -2422,6 +2453,31 @@ function product_guides(array $product, int $limit = 4): array
                              <=> [$b[0], (string) ($a[1]['date'] ?? ''), $b[2]]);
 
     return array_slice(array_column($found, 1), 0, $limit);
+}
+
+/**
+ * The articles about what a category sells, for "Guides for this range" on
+ * its page. Category pages sit at position 40-58 with nothing to read but a
+ * product grid, while the articles about the same hoses rank on page one; a
+ * link between them helps both. Ranked by how many of the category's
+ * products an article covers, then newest. Empty means no block.
+ */
+function category_guides(array $category, int $limit = 3): array
+{
+    $count = [];
+    $byKey = [];
+    foreach (products_in_category((string) ($category['slug'] ?? '')) as $p) {
+        foreach (product_guides($p, 8) as $article) {
+            $k = (string) ($article['slug'] ?? '');
+            if ($k === '') continue;
+            $count[$k] = ($count[$k] ?? 0) + 1;
+            $byKey[$k] = $article;
+        }
+    }
+    $keys = array_keys($count);
+    usort($keys, fn($a, $b) => [$count[$b], (string) ($byKey[$b]['date'] ?? ''), $a]
+                           <=> [$count[$a], (string) ($byKey[$a]['date'] ?? ''), $b]);
+    return array_map(fn($k) => $byKey[$k], array_slice($keys, 0, $limit));
 }
 
 /** Two listings of one hose, told apart only by bore, length or a rename. */
