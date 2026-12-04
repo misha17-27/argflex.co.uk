@@ -51,6 +51,12 @@ function tracking_ids(): array
 /** True when anything at all would be loaded, so the banner has a reason to exist. */
 function tracking_wanted(): bool
 {
+    /* Never on the review form. Its address IS the key to it (o, p, t — see
+       inc/reviews.php), and GA4, Ads and the Pixel all record the full page
+       address: the link would sit in three dashboards for anyone with access
+       to open and review in that customer's name. */
+    if (function_exists('current_path') && current_path() === '/review/') return false;
+
     $ids = tracking_ids();
     return $ids['ga4'] !== '' || $ids['gtm'] !== '' || $ids['ads'] !== '' || $ids['pixel'] !== '';
 }

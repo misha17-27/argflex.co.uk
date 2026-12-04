@@ -112,6 +112,7 @@ require_admin($route);
 switch ($route) {
 
     case '':
+        review_sweep_after_response();      // any review emails that are due
         $orders = all_orders();
         render('dashboard', [
             'title'    => 'Dashboard',
@@ -167,6 +168,22 @@ switch ($route) {
                 delete_order($arg);
                 flash('Order ' . $arg . ' deleted.');
                 redirect('/admin/orders');
+            }
+            // ---- the review email, sooner than it would go by itself
+            if (isset($_POST['send_review_request'])) {
+                if (($order['status'] ?? '') !== 'shipped' || !empty($order['review_request']['sent_at'])
+                    || !empty($order['imported'])) {
+                    flash('A review request goes once, to a shipped order placed on this site.', 'bad');
+                } elseif (!review_request_mail_on()) {
+                    flash('The "Review request" email is switched off on the Emails tab.', 'bad');
+                } elseif (!empty($order['review_request']['claimed_at'])) {
+                    flash('A send was started for this order and never confirmed, so it is not repeated.', 'bad');
+                } elseif (send_review_request($order, (string) (current_user()['email'] ?? ''))) {
+                    flash('Review request sent to ' . (string) ($order['customer']['email'] ?? '') . '.');
+                } else {
+                    flash('The review request could not be sent — check Settings → Email and the mail log.', 'bad');
+                }
+                redirect('/admin/orders/' . rawurlencode($arg));
             }
             // ---- the money arrived, or it did not after all
             if (isset($_POST['mark_paid'])) {
@@ -1300,7 +1317,7 @@ function save_settings_tab(string $tab, array $v, array &$notice = []): array
             $v['enable_wishlist']   = isset($_POST['enable_wishlist']);
             $v['enable_reviews']    = isset($_POST['enable_reviews']);
             $v['review_approval']   = isset($_POST['review_approval']);
-            $v['review_verified']   = isset($_POST['review_verified']);
+            $v['review_request_days'] = max(1, min(REVIEW_REQUEST_MAX_DAYS, (int) ($_POST['review_request_days'] ?? 7)));
             $v['enable_compare']    = isset($_POST['enable_compare']);
             $v['manage_stock']      = isset($_POST['manage_stock']);
             $v['hide_out_of_stock'] = isset($_POST['hide_out_of_stock']);

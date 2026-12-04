@@ -209,6 +209,46 @@
       <?php endif; ?>
     </form>
 
+    <?php if (reviews_enabled() && empty($order['imported'])):
+      /* The one email that lets this customer review what they bought — see
+         inc/reviews.php. It goes by itself a few days after Shipped; the
+         button is for sending it sooner, or again after a failure. */
+      $rq      = (array) ($order['review_request'] ?? []);
+      $shipped = order_shipped_at($order);
+    ?>
+      <form method="post" class="card pad-card">
+        <?= csrf_field() ?>
+        <h2>Review request</h2>
+        <?php if (!empty($rq['sent_at'])): ?>
+          <p class="hint">Sent <?= e(str_replace('T', ' ', substr((string) $rq['sent_at'], 0, 16))) ?>
+            to <?= e((string) ($rq['to'] ?? '')) ?>.</p>
+        <?php elseif (!review_request_mail_on()): ?>
+          <p class="hint">The "Review request" email is switched off on the Emails tab, so
+            nothing goes by itself.</p>
+        <?php elseif (!empty($rq['claimed_at'])): ?>
+          <p class="hint">Sending began <?= e(str_replace('T', ' ', substr((string) $rq['claimed_at'], 0, 16))) ?>
+            and was never confirmed. It is not retried by itself, so the customer is never emailed twice.</p>
+        <?php elseif ((int) ($rq['tries'] ?? 0) >= 3): ?>
+          <p class="hint">Three attempts failed, so it will not go by itself. Check Settings → Email.</p>
+        <?php elseif ($shipped !== null && time() > review_request_deadline($order)): ?>
+          <p class="hint">Not sent by itself: it is more than
+            <?= (int) (review_request_days() + REVIEW_REQUEST_WINDOW) ?> days since this order shipped.</p>
+        <?php elseif ($shipped !== null): ?>
+          <p class="hint">Goes by itself on
+            <?= e(date('j M Y', $shipped + review_request_days() * 86400)) ?>,
+            <?= (int) review_request_days() ?> days after it was marked Shipped<?=
+            !empty($rq['tries']) ? ' — the last attempt failed (' . (int) $rq['tries'] . ' of 3)' : '' ?>.</p>
+        <?php else: ?>
+          <p class="hint">Sent a few days after this order is marked Shipped. Only its links
+            can open the review form.</p>
+        <?php endif; ?>
+        <?php if (empty($rq['sent_at']) && empty($rq['claimed_at']) && review_request_mail_on()
+                  && ($order['status'] ?? '') === 'shipped'): ?>
+          <button type="submit" name="send_review_request" value="1" class="ghost block">Send it now</button>
+        <?php endif; ?>
+      </form>
+    <?php endif; ?>
+
     <?php if ($events = array_reverse((array) ($order['events'] ?? []))): ?>
       <div class="card pad-card">
         <h2>History</h2>

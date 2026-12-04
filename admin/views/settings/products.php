@@ -61,12 +61,13 @@
     <p class="hint">Strongly recommended. With this off a review appears the moment
       it is written, spam included.</p>
 
-    <label class="check">
-      <input type="checkbox" name="review_verified" <?= !empty($values['review_verified']) ? 'checked' : '' ?>>
-      Only customers who ordered it may review it
-    </label>
-    <p class="hint">Matched on the email address against orders that were not
-      cancelled. Reviews from people who did order are badged either way.</p>
+    <label for="review_request_days">Ask for a review this many days after an order is marked Shipped</label>
+    <input id="review_request_days" name="review_request_days" type="number" min="1" max="<?= REVIEW_REQUEST_MAX_DAYS ?>"
+           value="<?= (int) ($values['review_request_days'] ?? 7) ?>" style="max-width:110px">
+    <p class="hint">Only customers can review. There is no form on the product pages:
+      each customer gets one email with a personal link per product they ordered, and
+      only that link opens the form — one review per product per order. Orders imported
+      from the old shop are not emailed. The wording is on the Emails tab, "Review request".</p>
   </div>
 
   <div class="card pad-card">

@@ -1,100 +1,110 @@
 <?php
 /**
- * Takes a review from the product page.
+ * Takes a review — from a customer's review link, and from nobody else.
  *
- * Stored first, moderated after — same principle as the enquiry form, so a
- * mail or spam-check wobble can never lose what somebody wrote. The visitor
- * always ends up back on the product with a message.
+ * Until 04.12.2026 this took a review from anyone who could fill in the form
+ * on a product page: name, any email address, a captcha. The owner closed it:
+ * reviews now come only through the link emailed after an order ships, which
+ * is signed over the order and the product (inc/reviews.php). Without a link
+ * that checks out, nothing is stored — whatever else the post contains.
+ *
+ * Stored first, moderated after. The email address is the one on the order,
+ * never one typed in, and every review taken here is a verified purchase.
  */
 declare(strict_types=1);
 
 require_once ROOT_DIR . '/inc/store.php';
-require_once ROOT_DIR . '/inc/turnstile.php';
 require_once ROOT_DIR . '/inc/security.php';   // the form token and the counters
 require_once ROOT_DIR . '/inc/mail.php';
 
-$slug    = trim((string) ($_POST['product'] ?? ''));
-$product = find_product($slug);
-$back    = $product ? product_url($product) : '/shop/';
+$field = fn(string $name): string => is_string($_POST[$name] ?? null) ? trim($_POST[$name]) : '';
 
-/** Send them back to the reviews with a word about how it went. */
-function finish(string $back, string $state): never
+$ref  = $field('o');
+$slug = $field('p');
+$sig  = $field('t');
+
+/** Back to the review page — or, with no link to go back to, the shop. */
+function review_back(string $ref, string $slug, string $sig, string $state): never
 {
-    header('Location: ' . $back . '?review=' . urlencode($state) . '#reviews');
+    $to = ($ref !== '' && $slug !== '' && $sig !== '')
+        ? '/review/?' . http_build_query(['o' => $ref, 'p' => $slug, 't' => $sig, 'state' => $state])
+        : '/shop/';
+    header('Location: ' . $to);
     exit;
 }
 
-if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !$product || !reviews_enabled()) {
-    finish($back, 'closed');
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    header('Location: /shop/');
+    exit;
 }
 
-/* Without this, any page anywhere could post a review in a signed-in
-   customer's name simply by knowing the product slug. */
-if (!form_token_ok('review')) {
-    finish($back, 'stale');
-}
+// the counter first: a stream of forged links is exactly what it is for
 if (rate_limited('review', 6, 3600)) {
-    finish($back, 'toomany');
-}
-
-$author = trim((string) ($_POST['author'] ?? ''));
-$email  = trim((string) ($_POST['email'] ?? ''));
-$body   = trim((string) ($_POST['body'] ?? ''));
-$rating = max(1, min(5, (int) ($_POST['rating'] ?? 0)));
-
-// the honeypot is hidden from people; anything in it came from a machine
-if (trim((string) ($_POST['website'] ?? '')) !== '') {
-    finish($back, 'thanks');            // say nothing useful to a bot
-}
-
-if ($author === '' || $body === '' || !usable_email($email)) {
-    finish($back, 'incomplete');
+    review_back($ref, $slug, $sig, 'toomany');
 }
 rate_hit('review');
-if (!turnstile_verify($_POST['cf-turnstile-response'] ?? '')) {
-    finish($back, 'captcha');
+
+$invite = review_invitation($ref, $slug, $sig);
+if (!$invite['ok']) {
+    review_back($ref, $slug, $sig, $invite['why']);     // the page explains each one
+}
+$order   = $invite['order'];
+$product = $invite['product'];
+
+if (!form_token_ok('review')) {
+    review_back($ref, $slug, $sig, 'stale');
 }
 
-$bought = has_bought($email, $product['slug']);
-if (setting('review_verified') && !$bought) {
-    finish($back, 'unverified');
+// the honeypot is hidden from people; anything in it came from a machine
+if ($field('website') !== '') {
+    header('Location: ' . product_url($product) . '?review=pending#reviews');
+    exit;
+}
+
+$author = $field('author');
+$body   = $field('body');
+$rating = max(1, min(5, (int) $field('rating')));
+if ($author === '' || $body === '') {
+    review_back($ref, $slug, $sig, 'incomplete');
 }
 
 $author = clip($author, 60);
 $body   = clip($body, 2000);
+$email  = (string) ($order['customer']['email'] ?? '');
 
-/* Same reading as the enquiry form. Holding reviews for approval is on by
-   default, so today this only saves the shop a mail and some moderating —
-   but the day somebody turns approval off, it is the only thing standing
-   between a product page and a paragraph about casinos. Filed as spam, not
-   deleted: the reviews screen already has the status and the way back. */
+/* A real customer can still paste a casino link. Filed as spam, not deleted:
+   the reviews screen has the status and the way back. */
 $junk = looks_like_spam($author, $email, '', $body);
 
-$id = add_review([
+/* Checked again immediately before writing: two quick submissions of the same
+   link both passed review_invitation() a moment ago. */
+if (review_exists_for((string) $order['reference'], (string) $product['slug'])) {
+    review_back($ref, $slug, $sig, 'done');
+}
+
+add_review([
     'product'  => $product['slug'],
+    'order'    => (string) $order['reference'],
     'author'   => $author,
     'email'    => $email,
     'rating'   => $rating,
     'body'     => $body,
-    'verified' => $bought,
+    'verified' => true,
     'status'   => $junk ? 'spam' : (setting('review_approval') ? 'pending' : 'approved'),
 ]);
 
-if ($junk) {
-    finish($back, setting('review_approval') ? 'pending' : 'thanks');
-}
-
-// tell the shop there is something to moderate, if it wants to know
-if (setting('review_approval')) {
+if (!$junk && setting('review_approval')) {
     mail_notify('review', (string) setting('mail_to'),
         ['site' => SITE_NAME, 'name' => $author, 'product' => $product['name']],
         '<p style="margin:0 0 12px"><b>' . e($author) . '</b> left '
       . (int) $rating . ' star' . ($rating === 1 ? '' : 's') . ' on '
       . '<a href="' . e(SITE_URL . product_url($product)) . '">' . e($product['name']) . '</a>'
-      . ($bought ? ' — they have ordered it.' : '.') . '</p>'
+      . ' — from order ' . e((string) $order['reference']) . '.</p>'
       . '<p style="margin:0 0 16px;color:#5b6880">' . nl2br(e($body)) . '</p>'
       . '<p style="margin:0"><a href="' . e(SITE_URL . '/admin/reviews') . '">Approve or bin it</a></p>',
         $email);
 }
 
-finish($back, setting('review_approval') ? 'pending' : 'thanks');
+header('Location: ' . product_url($product) . '?review='
+    . (!$junk && !setting('review_approval') ? 'thanks' : 'pending') . '#reviews');
+exit;

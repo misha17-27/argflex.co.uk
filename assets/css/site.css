@@ -888,6 +888,7 @@ li.refused::after,tr.refused td:nth-child(2)::after{content:"Out of stock";displ
   border:1px solid #bfe8d3;border-radius:99px;padding:2px 9px}
 .rv-list p{margin:0;font-size:14.5px;line-height:1.65;color:var(--ink-2)}
 .rv-none{margin:0 0 26px;color:var(--steel);font-size:14.5px}
+.rv-how{margin:18px 0 0;padding:14px 16px;border-radius:10px;background:var(--mist,#f3f5f8);color:var(--steel);font-size:14px;line-height:1.5}
 
 .rv-form{border-top:1px solid var(--line);padding-top:24px;max-width:620px}
 .rv-form h2,.rv-form h3{font-size:1.05rem;margin:0 0 18px}

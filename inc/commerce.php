@@ -1394,6 +1394,8 @@ const EMAIL_KINDS = [
                       'when'  => 'The acknowledgement the sender gets back.'],
     'review'      => ['label' => 'Review to approve',    'to' => 'shop',
                       'when'  => 'Sent to you when somebody reviews a product.'],
+    'review_request' => ['label' => 'Review request',   'to' => 'customer',
+                      'when'  => 'Sent once, a few days after an order is marked Shipped, with a link per product. Only these links open the review form.'],
     'password_reset' => ['label' => 'Password reset',    'to' => 'customer',
                       'when'  => 'The link a customer gets after forgetting their password.'],
     'account_opened' => ['label' => 'Account opened',    'to' => 'customer',
@@ -1419,6 +1421,7 @@ const EMAIL_WORDING = [
     'enquiry'        => ['Website enquiry from {name}',        'New enquiry from the website'],
     'enquiry_ack'    => ['We have your message - {site}',      'Thanks for getting in touch'],
     'review'         => ['New review of {product}',            'A review is waiting for you'],
+    'review_request' => ['How did your {site} order go?',      'Tell other buyers how it went'],
     'password_reset' => ['Reset your {site} password',         'Set a new password'],
     // No {reference} here: send_account_opened_email() knows the customer and
     // the password, not the order, and a token with nothing behind it is worse

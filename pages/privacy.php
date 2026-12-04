@@ -58,7 +58,10 @@ require ROOT_DIR . '/inc/header.php';
       <p><b>When you contact us</b> — your name, email address, telephone number and the
         message, so we can reply.</p>
       <p><b>When you leave a review</b> — the name you give and what you wrote, which is
-        published on the product page.</p>
+        published on the product page, linked to your order so we know it came from a
+        customer. A few days after an order is delivered we send <b>one</b> email asking
+        whether you would like to review what you bought; that email is the only way to
+        write one, and we do not send another about the same order.</p>
       <p><b>If an account is opened for you</b> — ordering can open an account so you can
         see the order later and the checkout can fill your details in next time. It holds
         the same details as the order.</p>

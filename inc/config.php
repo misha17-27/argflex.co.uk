@@ -34,6 +34,7 @@ require_once __DIR__ . '/accounts.php';
 require_once __DIR__ . '/families.php';
 require_once __DIR__ . '/tracking.php';
 require_once __DIR__ . '/security.php';
+require_once __DIR__ . '/reviews.php';
 
 /* Claim the form cookie here, while nothing has been printed yet.
    Leaving it to the first form on the page does not work: by the time a
@@ -121,6 +122,7 @@ function settings(): array
             'enable_reviews'    => false,
             'review_approval'   => true,    // hold new reviews until approved
             'review_verified'   => false,   // only people who ordered it may review
+            'review_request_days' => 7,     // days after Shipped before the review email
             'shop_notice'       => '',
             'weight_unit'       => 'kg',
             'dimension_unit'    => 'cm',
@@ -1635,7 +1637,7 @@ $GLOBALS['page'] = [
  * copying that across would be plainly wrong — these keep our own titles and
  * are marked noindex, which is what WooCommerce does by default anyway.
  */
-const NO_INDEX_PATHS = ['/cart/', '/checkout/', '/wishlist/', '/compare/', '/my-account/'];
+const NO_INDEX_PATHS = ['/cart/', '/checkout/', '/wishlist/', '/compare/', '/my-account/', '/review/'];
 
 function set_page(array $values): void
 {

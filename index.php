@@ -261,6 +261,8 @@ if (!$segs) {
         case 'contact-send':  require ROOT_DIR . '/pages/contact-send.php'; exit;
         case 'coupon-check':  require ROOT_DIR . '/pages/coupon-check.php'; exit;
         case 'review-send':   require ROOT_DIR . '/pages/review-send.php'; exit;
+        // the form a review email links to — see inc/reviews.php
+        case 'review':        $view = 'review';         break;
         case 'chat-lead':     require ROOT_DIR . '/pages/chat-lead.php'; exit;
         case 'cart':          $view = 'cart';           break;
         case 'checkout':      $view = 'checkout';       break;
@@ -390,6 +392,10 @@ if ($view === null) {
     http_response_code(404);
     $view = '404';
 }
+
+/* The review emails that are due go out after this page has been sent, at
+   most once an hour — there is no cron here. See inc/reviews.php. */
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') review_sweep_after_response();
 
 extract($vars, EXTR_SKIP);
 require ROOT_DIR . "/pages/{$view}.php";

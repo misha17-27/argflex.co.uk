@@ -257,7 +257,8 @@ SLASH_EXEMPT = {
     '/admin': (302, ('/admin/login', '/admin/setup')),
     '/chat-lead': 405, '/coupon-check': 405,
     '/contact-send': (302, '/contacts/'),
-    '/review-send': (302, '/shop/?review=closed#reviews'),
+    # closed to anyone without a review link; a GET is simply sent to the shop
+    '/review-send': (302, '/shop/'),
     '/quick-view.php': 404,          # no slug given; a real file, never routed
     '/search.php': 200,
     '/sitemap.xml': 200, '/sitemap_index.xml': 200, '/robots.txt': 200,

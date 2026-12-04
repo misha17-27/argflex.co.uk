@@ -15,7 +15,7 @@ Usage, inside a suite that already has an opener with a cookie jar:
     ...
     post('/checkout/', {**fields, '_form': tok.checkout()})
 """
-import re
+import re, urllib.parse
 import urllib.request
 
 
@@ -41,8 +41,10 @@ class Tokens:
         m = re.search(r'data-coupon-token="([a-f0-9]{64})"', self._get('/cart/'))
         return m.group(1) if m else ''
 
-    def review(self, slug=None):
-        return self._first(self._get('/product/%s/' % (slug or self.product)))
+    def review(self, link):
+        """The review form lives only behind a customer's emailed link, so the
+        token is read from that page: /review/?o=…&p=…&t=…."""
+        return self._first(self._get(link)) if link else ''
 
     def account(self, act, page='/my-account/'):
         """The token for one account action.
@@ -65,7 +67,9 @@ class Tokens:
         if url.startswith('/coupon-check'):
             return self.coupon()
         if url.startswith('/review-send'):
-            return self.review(fields.get('product'))
+            o, p, t = (str(fields.get(k, '')) for k in ('o', 'p', 't'))
+            return self.review('/review/?' + urllib.parse.urlencode({'o': o, 'p': p, 't': t})
+                               if o and p and t else '')
         if url.startswith('/my-account'):
             act = str(fields.get('act', ''))
             # Each action's form lives on one section, and the token is signed
