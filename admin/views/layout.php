@@ -761,7 +761,11 @@ document.querySelectorAll('textarea[data-rich]').forEach(function (area) {
   edit.addEventListener('input', function () { area.value = edit.innerHTML; });
   edit.addEventListener('blur',  function () { area.value = edit.innerHTML; });
   var form = area.closest('form');
-  if (form) form.addEventListener('submit', function () { area.value = edit.innerHTML; });
+  // In "Edit the HTML instead" mode the textarea is what was edited, and the
+  // visual pane is stale; copying it over would silently drop the edit.
+  if (form) form.addEventListener('submit', function () {
+    if (area.style.display === 'none') area.value = edit.innerHTML;
+  });
 
   area.style.display = 'none';
   area.parentNode.insertBefore(wrap, area);
