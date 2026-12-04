@@ -26,10 +26,12 @@ So for every product this works out again, from the raw option rows that
     charges tax, and is never true;
   * referenceQuantity is the option's length in metres against one metre,
     and is absent where the option names no length;
-  * no shippingDetails and no hasMerchantReturnPolicy. Not because they are
-    unwelcome: delivery is priced on the metres in the basket and the returns
-    page excludes cut lengths, so neither can be stated per offer today. This
-    fails the day somebody adds one, so that it is added on purpose;
+  * shippingDetails is, rate by rate, what the checkout charges to send that
+    option bought on its own, to GB, as product_facts.php gets it from the
+    basket itself;
+  * hasMerchantReturnPolicy: the whole coil (the longest length, 10 m or
+    more) 30 days by post at the customer's cost, every cut length not
+    returnable, and nothing claimed for an option of no stated length;
   * the headline says "per metre" only of a one-metre option, names any other
     length as a length, and never prints a range over a unit;
   * the headline quotes only what can be bought: its "from" price and its
@@ -215,10 +217,65 @@ def offer_problems(offers, rows, name, url):
             if not same:
                 wrong.append(f'{what}: referenceQuantity {json.dumps(ref)} is not {m:g} MTR per 1 MTR')
 
-        for claim in ('shippingDetails', 'hasMerchantReturnPolicy'):
-            if claim in offer:
-                wrong.append(f'{what}: {claim} is stated, and the code holds no rate or '
-                             'return window that is true of every option (see the header)')
+        wrong += shipping_problems(offer, row, what)
+        wrong += return_problems(offer, row, coil_of(rows), what)
+    return wrong
+
+
+def coil_of(rows):
+    """The whole coil: the longest length sold, when it is 10 m or more."""
+    longest = max([metres(r.get('length', '')) for r in rows] or [0.0])
+    return longest if longest >= 10 else 0.0
+
+
+def shipping_problems(offer, row, what):
+    """shippingDetails is what the CHECKOUT charges for this option alone."""
+    wrong = []
+    ship = offer.get('shippingDetails')
+    if ship is None:
+        if row.get('ship'):
+            wrong.append(f'{what}: no shippingDetails, and the checkout quotes {row["ship"]}')
+        return wrong
+    ship = ship if isinstance(ship, list) else [ship]
+    for d in ship:
+        if d.get('@type') != 'OfferShippingDetails':
+            wrong.append(f'{what}: shippingDetails @type {d.get("@type")!r}')
+        if (d.get('shippingDestination') or {}).get('addressCountry') != 'GB':
+            wrong.append(f'{what}: ships to {d.get("shippingDestination")!r}, the shop delivers to GB only')
+        if (d.get('shippingRate') or {}).get('currency') != FACTS['currency']:
+            wrong.append(f'{what}: shipping currency {(d.get("shippingRate") or {}).get("currency")!r}')
+        t = ((d.get('deliveryTime') or {}).get('transitTime')) or None
+        if t is not None and not (0 < t.get('minValue', 0) <= t.get('maxValue', 0) and t.get('unitCode') == 'DAY'):
+            wrong.append(f'{what}: transitTime {t!r}')
+    if row.get('ship') is not None:
+        said = [(d.get('shippingRate') or {}).get('value') for d in ship]
+        want = ['%.2f' % (c / 100) for c in row['ship']]
+        if said != want:
+            wrong.append(f'{what}: shipping {said}, the checkout charges {want}')
+    return wrong
+
+
+def return_problems(offer, row, coil, what):
+    """The returns page as the owner read it on 04.12.2026: the whole coil may
+    go back within 30 days at the customer's cost; a cut length may not; an
+    option of no stated length is not claimed either way."""
+    policy = offer.get('hasMerchantReturnPolicy')
+    m = metres(row.get('length', ''))
+    if m <= 0:
+        return [f'{what}: a return policy on an option of no stated length'] if policy else []
+    if not policy:
+        return [f'{what}: no hasMerchantReturnPolicy']
+    wrong = []
+    if policy.get('applicableCountry') != 'GB':
+        wrong.append(f'{what}: return policy for {policy.get("applicableCountry")!r}')
+    cat = policy.get('returnPolicyCategory')
+    if coil and m == coil:
+        if (cat != SCHEMA + 'MerchantReturnFiniteReturnWindow' or policy.get('merchantReturnDays') != 30
+                or policy.get('returnFees') != SCHEMA + 'ReturnFeesCustomerResponsibility'
+                or policy.get('returnMethod') != SCHEMA + 'ReturnByMail'):
+            wrong.append(f'{what}: the whole {m:g} m coil should be 30 days, by post, at the customer\'s cost: {policy!r}')
+    elif cat != SCHEMA + 'MerchantReturnNotPermitted' or 'merchantReturnDays' in policy:
+        wrong.append(f'{what}: a {m:g} m cut length is not returnable, the markup says {cat!r}')
     return wrong
 
 

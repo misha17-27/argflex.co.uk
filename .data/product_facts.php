@@ -32,10 +32,19 @@ $out = [
     'cases'    => [],
 ];
 
+$checkoutShip = function (array $product, string $option): ?array {
+    if (!find_product((string) $product['slug'])) return null;      // not in the catalogue
+    $lines = price_basket_lines([['slug' => $product['slug'], 'option' => $option, 'qty' => 1]]);
+    if (!$lines) return null;
+    $quote = shipping_quote($lines, 'GB');
+    if (!$quote['deliverable'] || count($quote['packages']) !== 1) return null;
+    return array_map(fn($rate) => (int) $rate['cost'], (array) $quote['packages'][0]['rates']);
+};
+
 /* One product as the check reads it. A closure because the situations built
    in memory further down are handed over in the same shape, so the check can
    work out what THEIR headline should say with the code it uses for a page. */
-$facts = function (array $product) use (&$out): array {
+$facts = function (array $product) use (&$out, $checkoutShip): array {
     /* The length attribute, as stored: its name, whether it is a choice, and
        what each of its terms is called. */
     $lengthName   = '';
@@ -57,11 +66,23 @@ $facts = function (array $product) use (&$out): array {
         if ($lengthSlug === '' && !$lengthVaries && count($lengthTerms) === 1) {
             $lengthSlug = (string) array_key_first($lengthTerms);
         }
+        // an option added in the admin stores the term's NAME, not its slug
+        $lengthWritten = $lengthTerms[$lengthSlug] ?? '';
+        if ($lengthWritten === '' && $lengthSlug !== '') {
+            foreach ($lengthTerms as $termName) {
+                if (strcasecmp(trim($termName), trim($lengthSlug)) === 0) $lengthWritten = $termName;
+            }
+        }
         $options[] = [
             'key'    => (string) $option['key'],
             'label'  => (string) $option['label'],
             'pence'  => variant_price($option, $product),
-            'length' => $lengthTerms[$lengthSlug] ?? '',
+            'length' => $lengthWritten,
+            // what the CHECKOUT charges to send this option bought alone, rate
+            // by rate in the order it offers them — or null where the basket
+            // refuses the line (sold out). Taken from the basket, not from
+            // offer_shipping_schema(), so the markup is held to the checkout.
+            'ship'   => $checkoutShip($product, (string) $option['key']),
             // as stored: the option's own flag, else the product's
             'flag'   => (string) ($option['stock'] ?? $product['stock'] ?? 'instock'),
             // the shop's own answer, for options that count their stock

@@ -651,7 +651,10 @@ function option_length(array $p, ?array $option = null): array
             $slug = (string) $terms[0]['slug'];
         }
         foreach ($terms as $lengthTerm) {
-            if ((string) $lengthTerm['slug'] !== $slug) continue;
+            // An imported option stores the term's slug ("0-5m"), one added in
+            // the admin its name ("0.5m"): either names the same length.
+            if (strcasecmp((string) $lengthTerm['slug'], $slug) !== 0
+                && strcasecmp(trim((string) $lengthTerm['name']), trim($slug)) !== 0) continue;
             $written = trim((string) $lengthTerm['name']);
             if (preg_match('~^(\d+(?:\.\d+)?)\s*m$~i', $written, $found) && (float) $found[1] > 0) {
                 return ['metres' => (float) $found[1], 'length' => $written];
@@ -694,6 +697,7 @@ function product_offer_rows(array $p): array
             $pence = variant_price($option, $p);
             if ($pence <= 0) continue;
             $rows[] = [
+                'key'   => (string) ($option['key'] ?? ''),
                 'label' => (string) ($option['label'] ?? ''),
                 'pence' => $pence,
                 'was'   => $pence < (int) $option['price'] ? (int) $option['price'] : 0,
@@ -708,6 +712,7 @@ function product_offer_rows(array $p): array
     $pence = effective_min($p);
     if ($pence <= 0) return [];
     return [[
+        'key'   => '',
         'label' => '',
         'pence' => $pence,
         'was'   => $pence < (int) $p['price_min'] ? (int) $p['price_min'] : 0,
@@ -739,12 +744,16 @@ function product_offer_rows(array $p): array
  * per metre. It is given only when the option's own Length attribute states
  * the metres; nothing is inferred from a weight or a name.
  *
- * NO shippingDetails AND NO hasMerchantReturnPolicy, deliberately. Carriage
- * is priced on the metres in the whole basket, with a choice of speeds and
- * per-model packages, so there is no one rate that is true of an option; and
- * the returns page excludes hose cut to a length the customer specified,
- * which is what most of these options are. A wrong rate or a return window
- * the shop would refuse is worse in markup than silence.
+ * shippingDetails IS WHAT THIS OPTION ALONE COSTS TO SEND — see
+ * offer_shipping_schema(). Carriage is priced on the metres in the whole
+ * basket, so no figure is true of every basket; but Google asks what it costs
+ * to buy THIS item, and that the checkout can answer exactly, through the same
+ * shipping_quote() it charges with. One entry per speed on offer.
+ *
+ * hasMerchantReturnPolicy follows the returns page as the owner read it on
+ * 04.12.2026: a whole coil, as it left the factory, may go back within 30 days
+ * at the customer's cost; a length cut from the coil cannot, unless faulty.
+ * See offer_return_schema().
  *
  * @return list<array<string, mixed>>
  */
@@ -753,8 +762,10 @@ function product_offers_schema(array $p): array
     $url      = SITE_URL . product_url($p);
     $currency = (string) setting('currency') ?: 'GBP';
     $offers   = [];
+    $allRows  = product_offer_rows($p);
+    $coil     = product_coil_metres($allRows);
 
-    foreach (product_offer_rows($p) as $row) {
+    foreach ($allRows as $row) {
         $price = number_format($row['pence'] / 100, 2, '.', '');
         $spec  = ['@type' => 'UnitPriceSpecification', 'price' => $price, 'priceCurrency' => $currency];
         if (tax_rate() > 0) $spec['valueAddedTaxIncluded'] = false;
@@ -778,8 +789,122 @@ function product_offers_schema(array $p): array
             'availability'       => $row['availability'],
             'itemCondition'      => 'https://schema.org/NewCondition',
         ];
+        $n = count($offers) - 1;
+        if ($ship = offer_shipping_schema($p, $row, $currency)) {
+            $offers[$n]['shippingDetails'] = count($ship) === 1 ? $ship[0] : $ship;
+        }
+        if ($return = offer_return_schema($row, $coil)) {
+            $offers[$n]['hasMerchantReturnPolicy'] = $return;
+        }
     }
     return $offers;
+}
+
+/**
+ * The length a product's whole coil is: the longest it is sold in, when that
+ * is ten metres or more. Every shorter option is cut from it.
+ *
+ * Deliberately the narrow reading. A garden hose sold in 25 m and 50 m may
+ * well come as two coil sizes, but only the longer is claimed returnable:
+ * a return window the shop then refuses is worse than one it does not
+ * advertise. A product whose longest option is a metre has no coil to offer.
+ */
+function product_coil_metres(array $rows): float
+{
+    $longest = 0.0;
+    foreach ($rows as $row) $longest = max($longest, (float) $row['metres']);
+    return $longest >= 10 ? $longest : 0.0;
+}
+
+/**
+ * What one option costs to send to a UK address, as OfferShippingDetails.
+ *
+ * Built as a one-line basket and priced by shipping_quote(), so the figure is
+ * the one the checkout would charge for this option bought on its own — its
+ * metres, its own delivery prices, any free-delivery threshold it reaches.
+ * Stock is not asked: a sold-out length costs the same to send when it is
+ * back, and saying so is not an offer to sell it.
+ *
+ * The transit days are read from the rate's own title ("1-2 days(1-5m)"); a
+ * rate whose title states no days — free delivery — is given no deliveryTime
+ * rather than a guessed one. Handling is 0-1 working days: same day before
+ * 14:00, and a cut order may take one more (pages/delivery.php).
+ *
+ * @return list<array<string, mixed>>
+ */
+function offer_shipping_schema(array $p, array $row, string $currency): array
+{
+    $v = $row['key'] !== '' ? find_variant($p, $row['key']) : null;
+    if ($row['key'] !== '' && !$v) return [];
+    $sellable = with_variant($p, $v);
+
+    $line = [
+        'slug'   => $p['slug'],
+        'option' => $row['key'],
+        'attrs'  => (array) ($v['attrs'] ?? []),
+        'qty'    => 1,
+        'price'  => $row['pence'],
+        'line'   => $row['pence'],
+        'weight' => (int) ($sellable['weight'] ?? 0),
+        'delivery' => array_replace((array) (product_defaults($p)['delivery'] ?? []),
+                                    (array) ($v['delivery'] ?? [])),
+        'shipping_class' => (string) ($sellable['shipping_class'] ?? ''),
+    ];
+    $quote = shipping_quote([$line], 'GB');
+    if (!$quote['deliverable'] || count($quote['packages']) !== 1) return [];
+
+    $out = [];
+    foreach ((array) $quote['packages'][0]['rates'] as $rate) {
+        $details = [
+            '@type'        => 'OfferShippingDetails',
+            'shippingRate' => ['@type' => 'MonetaryAmount',
+                               'value' => number_format((int) $rate['cost'] / 100, 2, '.', ''),
+                               'currency' => $currency],
+            'shippingDestination' => ['@type' => 'DefinedRegion', 'addressCountry' => 'GB'],
+        ];
+        if (preg_match('~^\s*(\d+)\s*-\s*(\d+)\s*days?~i', (string) $rate['title'], $days)) {
+            $details['deliveryTime'] = [
+                '@type'        => 'ShippingDeliveryTime',
+                'handlingTime' => ['@type' => 'QuantitativeValue', 'minValue' => 0, 'maxValue' => 1, 'unitCode' => 'DAY'],
+                'transitTime'  => ['@type' => 'QuantitativeValue', 'minValue' => (int) $days[1],
+                                   'maxValue' => (int) $days[2], 'unitCode' => 'DAY'],
+            ];
+        }
+        $out[] = $details;
+    }
+    return $out;
+}
+
+/**
+ * The returns policy of one option, as MerchantReturnPolicy — or nothing,
+ * for an option whose length is not stated, which cannot be told apart.
+ *
+ *   the whole coil   30 days from delivery, by post, the customer paying
+ *                    the postage (pages/refund-returns.php)
+ *   a cut length     not returnable — "Hose cut to a length you specified is
+ *                    made to order and cannot be returned unless it is faulty"
+ */
+function offer_return_schema(array $row, float $coil): array
+{
+    if ((float) $row['metres'] <= 0) return [];
+
+    if ($coil > 0 && (float) $row['metres'] === $coil) {
+        return [
+            '@type'                => 'MerchantReturnPolicy',
+            'applicableCountry'    => 'GB',
+            'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
+            'merchantReturnDays'   => 30,
+            'returnMethod'         => 'https://schema.org/ReturnByMail',
+            'returnFees'           => 'https://schema.org/ReturnFeesCustomerResponsibility',
+            'url'                  => SITE_URL . '/refund_returns/',
+        ];
+    }
+    return [
+        '@type'                => 'MerchantReturnPolicy',
+        'applicableCountry'    => 'GB',
+        'returnPolicyCategory' => 'https://schema.org/MerchantReturnNotPermitted',
+        'url'                  => SITE_URL . '/refund_returns/',
+    ];
 }
 
 /**
