@@ -70,6 +70,8 @@ for f in *.php; do
     cp -a "$f" "$DEPLOYPATH/"
 done
 cp -a .htaccess robots.txt "$DEPLOYPATH/"
+# the icons browsers and Google ask for at the root, whatever the page links
+cp -a favicon.ico apple-touch-icon.png "$DEPLOYPATH/"
 
 # --------------------------------------------------------------- assets
 # The stylesheet and script are replaced. Images are added and updated but
