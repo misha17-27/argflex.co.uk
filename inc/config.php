@@ -1939,6 +1939,7 @@ function organization_block(string $companyNumber, string $vatNumber): array
     return [
         '@context'  => 'https://schema.org',
         '@type'     => 'Organization',
+        '@id'       => SITE_URL . '/#organization',
         'name'      => SITE_NAME,
         'url'       => SITE_URL . '/',
         'logo'      => SITE_URL . '/assets/img/site/logo.png',

@@ -160,10 +160,22 @@
     box.className = 'consent';
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Cookies');
+    /* Name only what is really configured, and say what the ads tag is for:
+       a banner naming a pixel that never loads, and not the Ads tag that
+       does, is not informed consent. */
+    var names = [];
+    if (CFG.ga4 || CFG.gtm) names.push('Google Analytics');
+    if (CFG.ads) names.push('Google Ads');
+    if (CFG.pixel) names.push('the Meta pixel');
+    var list = names.length > 1
+      ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]
+      : names.join('');
+    var why = 'to see which pages and products people actually use'
+      + (CFG.ads || CFG.pixel ? ' and whether our adverts bring orders' : '');
     box.innerHTML =
-      '<p>We would like to use Google Analytics and the Meta pixel to see which '
-      + 'pages and products people actually use. They set cookies, so only if you '
-      + 'say yes. Saying no changes nothing about the shop.</p>'
+      '<p>We would like to use ' + list + ' ' + why + '. They set cookies, so only '
+      + 'if you say yes. Saying no changes nothing about the shop. '
+      + '<a href="/privacy/">Privacy</a></p>'
       + '<div class="consent-acts">'
       + '<button type="button" data-consent="yes" class="btn btn-primary">Allow</button>'
       + '<button type="button" data-consent="no" class="btn btn-out">No thanks</button>'

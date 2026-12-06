@@ -1696,6 +1696,18 @@ function product_lastmod(array $product): string
     return products_day();
 }
 
+/**
+ * The newest product_lastmod() among a listing's products, or '' for none.
+ * A category or size page changes when what it lists changes, so it takes
+ * its products' dates rather than the one catalogue-wide day.
+ */
+function newest_product_day(array $products): string
+{
+    $day = '';
+    foreach ($products as $p) $day = later_day($day, product_lastmod($p));
+    return $day;
+}
+
 /** Has anything been saved under Pages for this address? */
 function page_has_saved_copy(string $path): bool
 {
@@ -1759,10 +1771,14 @@ function site_content(): array
     foreach (top_categories() as $c) {
         // a category page is its own record and the products filed under it
         $add(category_url($c), 'Categories', (string) $c['name'],
-             '/admin/categories', '0.8', 'weekly', $catalogueDay);
+             '/admin/categories', '0.8', 'weekly',
+             later_day(newest_product_day(products_in_category((string) $c['slug'])),
+                       files_day('data/categories.php')));
         foreach (child_categories($c['slug']) as $k) {
             $add(category_url($k), 'Categories', (string) $c['name'] . ' / ' . $k['name'],
-                 '/admin/categories', '0.7', 'weekly', $catalogueDay);
+                 '/admin/categories', '0.7', 'weekly',
+                 later_day(newest_product_day(products_in_category((string) $k['slug'])),
+                           files_day('data/categories.php')));
         }
     }
 
@@ -1801,7 +1817,8 @@ function site_content(): array
             $add(attribute_term_url((string) $a['slug'], (string) $t['slug']),
                  'Size archives', (string) $a['name'] . ': ' . $t['name'],
                  '/admin/attributes', '0.5', 'monthly',
-                 later_day(products_day(), files_day('data/attributes.php')));
+                 later_day(newest_product_day(products_with_term((string) $a['slug'], (string) $t['slug'])),
+                           files_day('data/attributes.php')));
         }
     }
 

@@ -71,7 +71,7 @@
     </div>
     <div class="tb-r">
       <a href="tel:<?= SITE_PHONE_HREF ?>"><?= SITE_PHONE ?></a>
-      <a href="mailto:<?= SITE_EMAIL ?>"><?= SITE_EMAIL ?></a>
+      <!--email_off--><a href="mailto:<?= SITE_EMAIL ?>"><?= SITE_EMAIL ?></a><!--/email_off-->
     </div>
   </div>
 </div>

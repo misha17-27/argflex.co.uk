@@ -99,6 +99,33 @@ function save_products(array $products, bool $edited = true): bool
     $file   = ROOT_DIR . '/data/products.php';
     $before = is_file($file) ? gmdate('Y-m-d', (int) filemtime($file)) : '';
 
+    /* Each product carries its own 'modified' day, so the sitemap can date
+       the one page that changed instead of every catalogue page at once.
+       A product is stamped when anything in its record differs from what was
+       on disk, or it is new; an unchanged one keeps the day it already had,
+       even if the caller built it without that key. Stock counted down after
+       an order ($edited false) stamps nothing, as before. */
+    if ($edited) {
+        $old = [];
+        if (is_file($file)) {
+            foreach ((array) (require $file) as $o) {
+                if (isset($o['slug'])) $old[(string) $o['slug']] = $o;
+            }
+        }
+        $today = gmdate('Y-m-d');
+        foreach ($products as $i => $p) {
+            if (!is_array($p)) continue;
+            $prev = $old[(string) ($p['slug'] ?? '')] ?? null;
+            $a = $p;    unset($a['modified']);
+            $b = $prev; if (is_array($b)) unset($b['modified']);
+            if ($prev === null || $a != $b) {
+                $products[$i]['modified'] = $today;
+            } elseif (!empty($prev['modified'])) {
+                $products[$i]['modified'] = $prev['modified'];
+            }
+        }
+    }
+
     $ok = write_php_file($file, array_values($products),
         'Products with variants and prices (pence, excl. VAT).');
     if ($ok) {

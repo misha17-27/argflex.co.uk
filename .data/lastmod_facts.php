@@ -94,4 +94,25 @@ $out['after_second_order'] = ['left' => $count($counted), 'day' => products_day(
 save_products(all_products(true));
 $out['after_second_edit'] = ['day' => products_day()];
 
+/* Which records save_products() stamped with their own day: the one the
+   first edit changed, and none of the others, not even when the whole list
+   is saved again unchanged. */
+$modifiedOf = function (string $slug): string {
+    foreach (all_products(true) as $listed) {
+        if ($listed['slug'] === $slug) return (string) ($listed['modified'] ?? '');
+    }
+    return '?';
+};
+$other = '';
+foreach (all_products(true) as $listed) {
+    if ($listed['slug'] !== $counted) { $other = (string) $listed['slug']; break; }
+}
+$untouchedBefore = $modifiedOf($other);
+save_products(all_products(true));
+$out['stamped'] = [
+    'edited'            => $modifiedOf($counted),
+    'untouched'         => $untouchedBefore,
+    'resaved_untouched' => $modifiedOf($other),
+];
+
 echo json_encode($out, JSON_UNESCAPED_SLASHES);

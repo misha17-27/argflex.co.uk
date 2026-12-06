@@ -77,15 +77,29 @@ require ROOT_DIR . '/inc/header.php';
 
       <h2>Analytics, and your choice</h2>
       <?php if (tracking_wanted()): ?>
-        <p>We would like to use <?= trim((string) setting('ga4_id')) !== '' ? 'Google Analytics' : '' ?><?=
-             trim((string) setting('ga4_id')) !== '' && trim((string) setting('meta_pixel_id')) !== '' ? ' and ' : '' ?><?=
-             trim((string) setting('meta_pixel_id')) !== '' ? 'the Meta pixel' : '' ?> to see which
-          pages and products people actually use.</p>
+        <?php
+          /* The same list the cookie banner shows, from the same ids, so the
+             two can never name different tools. */
+          $tids  = tracking_ids();
+          $tools = [];
+          if ($tids['ga4'] !== '' || $tids['gtm'] !== '') $tools[] = 'Google Analytics';
+          if ($tids['ads'] !== '')   $tools[] = 'Google Ads';
+          if ($tids['pixel'] !== '') $tools[] = 'the Meta pixel';
+        ?>
+        <p>We would like to use <?= e(natural_list($tools)) ?> to see which pages and products
+          people actually use<?= ($tids['ads'] !== '' || $tids['pixel'] !== '')
+            ? ', and whether our adverts lead to orders' : '' ?>.</p>
+        <?php if ($tids['ads'] !== ''): ?>
+          <p>Google Ads measures which of our adverts on Google led to a visit, an enquiry or an
+            order, and sets cookies to do so. Google explains how it uses that information in
+            <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">How
+            Google uses information from sites that use its services</a>.</p>
+        <?php endif; ?>
         <p><b>Nothing is loaded until you agree.</b> If you decline, or simply never answer,
-          the analytics scripts are never fetched at all — not fetched with tracking
+          these scripts are never fetched at all — not fetched with tracking
           switched off, not fetched. You can check that yourself in your browser's network
           panel. Your choice is remembered in your browser and you can change it at any
-          time.</p>
+          time: <a href="#cookies">cookie settings</a>.</p>
       <?php else: ?>
         <p>We run no analytics and no advertising trackers on this site at all.</p>
       <?php endif; ?>

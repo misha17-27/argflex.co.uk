@@ -268,7 +268,8 @@ NEVER_PAGES = ['/no-such-page-check-small', '/product/no-such-product-zz', '/pro
                '/inner-diameter', '/product-category/no-such-category-zz', '/shop/no-such-zz']
 
 # 14: the keys an Organization block may carry, and the two the numbers add.
-ORGANISATION_KEYS = {'@context', '@type', 'name', 'url', 'logo', 'telephone', 'email', 'address'}
+# '@id' is what the Article author and publisher point back to (pages/post.php)
+ORGANISATION_KEYS = {'@context', '@type', '@id', 'name', 'url', 'logo', 'telephone', 'email', 'address'}
 ADDRESS_KEYS = {'@type', 'streetAddress', 'addressLocality', 'postalCode', 'addressCountry'}
 
 
@@ -470,8 +471,16 @@ else:
     if sold['recorded'] != old or sold['day'] != old:
         problems.append(f"an order moved the product list's day from {old} to {sold['day']} "
                         f"(recorded {sold['recorded']!r})")
-    if list(sold['sitemap']) != [old]:
-        problems.append(f"after an order the sitemap dates products {sold['sitemap']}, expected all {old}")
+    # The edit above changed one product, which now carries its own day;
+    # every other product keeps the catalogue's old day, and the order moved
+    # neither.
+    listed = sum(sold['sitemap'].values())
+    if sold['sitemap'] != {old: listed - 1, day: 1}:
+        problems.append(f"after an order the sitemap dates products {sold['sitemap']}, expected "
+                        f"{ {old: listed - 1, day: 1} }: only the edited product on {day}")
+    if order.get('stamped') != {'edited': day, 'untouched': '', 'resaved_untouched': ''}:
+        problems.append(f"save_products() stamped {order.get('stamped')}: expected only the changed "
+                        f"product to carry modified={day}")
     if order['after_second_order'] != {'left': 2, 'day': old}:
         problems.append(f"a second order: {order['after_second_order']}, expected 2 left and {old}")
     if order['after_second_edit'] != {'day': day}:

@@ -55,6 +55,9 @@
           <li><a href="/refund_returns/">Refunds &amp; returns</a></li>
           <li><a href="/terms/">Terms &amp; conditions</a></li>
           <li><a href="/privacy/">Privacy</a></li>
+          <?php if (function_exists('tracking_wanted') && tracking_wanted()): ?>
+            <li><a href="#cookies">Cookie settings</a></li>
+          <?php endif; ?>
           <li><a href="/wishlist/">Wishlist</a></li>
           <li><a href="/checkout/">Checkout</a></li>
           <li><a href="/my-account/">My account</a></li>
@@ -68,7 +71,7 @@
         </div>
         <div class="c-row">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
-          <a href="mailto:<?= SITE_EMAIL ?>"><?= SITE_EMAIL ?></a>
+          <!--email_off--><a href="mailto:<?= SITE_EMAIL ?>"><?= SITE_EMAIL ?></a><!--/email_off-->
         </div>
         <div class="c-row">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>

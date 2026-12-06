@@ -29,7 +29,12 @@ $schema = [
     '@context'    => 'https://schema.org',
     '@type'       => 'Product',
     'name'        => $p['name'],
-    'description' => clip(strip_tags($p['short']), 400),
+    /* Plain text, as the page shows it: entities decoded (&#8217; was reaching
+       the markup as six characters), line breaks collapsed, and cut at a
+       sentence or word rather than mid-word. */
+    'description' => snippet(html_entity_decode(strip_tags(preg_replace(
+                         '~<(?:br|/p|/li|/div|/h[1-6]|/tr|/td)\b[^>]*>~i', ' ', (string) $p['short'])),
+                         ENT_QUOTES | ENT_HTML5, 'UTF-8'), 400),
     'url'         => SITE_URL . product_url($p),
     'brand'       => ['@type' => 'Brand', 'name' => SITE_NAME],
 ];
@@ -505,7 +510,7 @@ require_once ROOT_DIR . '/inc/tracking.php';   // what Google and Meta are told
                  having it in both places would be two buttons doing one job. */ ?>
         <div class="p-actions-2">
           <?php if (compare_enabled()): ?>
-            <a class="pill icon-only" href="/compare/?a=<?= e($p['slug']) ?>"
+            <a class="pill icon-only" rel="nofollow" href="/compare/?a=<?= e($p['slug']) ?>"
                title="Compare with another hose" aria-label="Compare with another hose">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 4v16M4 8h16"/><path d="M4 8l-2 6a3 3 0 0 0 6 0z"/><path d="M20 8l-2 6a3 3 0 0 0 6 0z" transform="translate(-2)"/></svg>
             </a>

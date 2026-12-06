@@ -107,7 +107,7 @@ require ROOT_DIR . '/inc/header.php';
     ?>
     <p class="pg-lede">
       <?php if ($standards): ?>
-        Made to <?= e(natural_list($standards)) ?>.
+        Includes hose made to <?= e(natural_list($standards)) ?>.
       <?php endif; ?>
       <?php $fromLine = $fromWords !== ''
               ? ucfirst($fromWords) . (price_suffix() !== '' ? ' ' . price_suffix() : '') . '. '
@@ -115,9 +115,13 @@ require ROOT_DIR . '/inc/header.php';
       <?php if ($isLength): ?>
         <?= e($fromLine) ?>Ordered at <?= e($term['name']) ?>, cut to that length before it ships.
       <?php else: ?>
+        <?php /* Bore fixes the spigot, not the clamp: a clamp goes by the
+                 outside, and the walls here differ from hose to hose. */ ?>
         <?= e($fromLine) ?>Every hose here
-        measures <?= e($term['name']) ?> on the inside, so a coupling or clamp for that bore
-        will fit any of them.
+        measures <?= e($term['name']) ?> on the inside, so it fits a <?= e($term['name']) ?>
+        spigot or barb. Clamps go by the outside diameter, which differs from hose to
+        hose<?php $boreGuide = find_post('how-to-measure-hose-bore-inner-diameter'); ?><?=
+          $boreGuide ? ': see <a href="' . e(post_url($boreGuide)) . '">how to measure hose bore</a>' : '' ?>.
       <?php endif; ?>
       Cut lengths are prepared to order and dispatched from the UK.
     </p>

@@ -35,8 +35,13 @@ set_page([
         'dateModified'  => later_day((string) $post['date'], (string) ($post['modified'] ?? '')),
         'image'         => $post['image'] ? SITE_URL . '/' . $post['image'] : null,
         'mainEntityOfPage' => SITE_URL . post_url($post),
-        'author'        => ['@type' => 'Organization', 'name' => SITE_NAME],
-        'publisher'     => ['@type' => 'Organization', 'name' => SITE_NAME,
+        /* The guides are written by the company, so the author is the
+           Organization block every page carries: the same @id, plus a url
+           saying who that is. */
+        'author'        => ['@type' => 'Organization', '@id' => SITE_URL . '/#organization',
+                            'name' => SITE_NAME, 'url' => SITE_URL . '/about-us/'],
+        'publisher'     => ['@type' => 'Organization', '@id' => SITE_URL . '/#organization',
+                            'name' => SITE_NAME, 'url' => SITE_URL . '/',
                             'logo' => ['@type' => 'ImageObject', 'url' => SITE_URL . '/assets/img/site/logo.png']],
     ])],
 ]);
